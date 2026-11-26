@@ -4,12 +4,13 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from . import desk_quota, inspection_score, parcel_scan, return_replay, return_signals, shop_identity
+from . import desk_quota, inspection_score, parcel_scan, refund_dispatch, return_replay, return_signals, shop_identity
 
 
 DEFAULT_CAPACITY = 9
 CLOSE = 140
 MODEL_CUTOFF = 102
+REFUND_RISK_BUDGET_CENTS = 120000
 
 
 def load_counter_statement():
@@ -38,6 +39,24 @@ def prepare_score_inputs(feature_rows):
             scored.append(record | {'weight_z': weight, 'open_seal': seal, 'repeat_log': repeat, 'extra_days': lateness,
                                     'found_mismatch': False, 'labeled': 0})
     return scored
+
+
+def release_advices(register_rows, desk_records):
+    actions = {(row['original_shop'], row['rma']): row for row in desk_records}
+    advices = []
+    for row in register_rows:
+        action = actions.get((row['original_shop'], row['rma']))
+        if action is None or action['state'] != '放行推荐':
+            continue
+        advices.append({
+            'rma': row['rma'],
+            'original_shop': row['original_shop'],
+            'amount': row['requested_cents'],
+            'score': action['score'],
+            'in_scope': action['in_scope'],
+            'contested': row['state'] != '可生成退款指令',
+        })
+    return advices
 
 
 def compute_rows(declared, identities, scans, desk):
@@ -79,6 +98,9 @@ def run(capacity: int | None = None) -> dict:
     replay = return_replay.evaluate(source['settled'], as_of=CLOSE)
     rows = compute_rows(source['requests'], linked['records'], scans['records'], desk['records'])
     states = Counter(row['status'] for row in rows)
+    register = shop_identity.reconcile_refund_register(source['requests'], linked['records'], desk['records'], scans['records'])
+    dispatch = refund_dispatch.evaluate(release_advices(register['rows'], desk['records']),
+                                        budget_cents=REFUND_RISK_BUDGET_CENTS)
     summaries = [
         ('验包流水', f'收到 {len(valid_scans)} 笔可检面单，另记录撤回与异常', scans),
         ('换店去重', f"归并到 {len(linked['records'])} 个授权", linked),
@@ -90,13 +112,15 @@ def run(capacity: int | None = None) -> dict:
     return {
         'reconciliation': {
             'counter_health': parcel_scan.inspect_counter_health(scans,statement_close=CLOSE),
-            'refund_register': shop_identity.reconcile_refund_register(source['requests'], linked['records'], desk['records'], scans['records']),
+            'refund_register': register,
+            'refund_dispatch': dispatch,
             'rolling_validation': inspection_score.validate_availability(source['learned'], with_labels_before=MODEL_CUTOFF),
             'staffing_frontier': desk_quota.compare_desk_plans(requests),
             'location_review': return_replay.reconcile_counter_locations(source['settled'],as_of=CLOSE),
         },
         'metrics': {'退货申请': len(rows), '可放行': states['放行推荐'], '本轮复核': states['已派复核'],
-                    '人工待处理': states['人工待处理'] + states['资料隔离']},
+                    '人工待处理': states['人工待处理'] + states['资料隔离'],
+                    '退款指令': dispatch['summary']['instruction_count']},
         'columns': {'rma': '申请编号', 'shop': '原门店', 'category': '商品组', 'refund': '退款金额',
                     'confidence': '模型概率', 'place': '复核位', 'status': '当前处理', 'reason': '复核依据'},
         'rows': rows,

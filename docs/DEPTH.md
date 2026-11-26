@@ -12,6 +12,7 @@
 | M4 | 验包评分 | RiskVector处理证据 | `src/returnscope/inspection_score/contracts.py` `src/returnscope/inspection_score/algorithm.py` `src/returnscope/inspection_score/service.py` `src/returnscope/inspection_score/rolling_validation.py` | `tests/test_inspection_score.py` `tests/test_rolling_validation.py` |
 | M5 | 复核配额 | ReviewCandidate处理证据 | `src/returnscope/desk_quota/contracts.py` `src/returnscope/desk_quota/algorithm.py` `src/returnscope/desk_quota/service.py` `src/returnscope/desk_quota/staffing_frontier.py` | `tests/test_desk_quota.py` `tests/test_staffing_frontier.py` |
 | M6 | 退货复盘 | RefundEvidence处理证据 | `src/returnscope/return_replay/contracts.py` `src/returnscope/return_replay/algorithm.py` `src/returnscope/return_replay/service.py` `src/returnscope/return_replay/store_risk_ledger.py` | `tests/test_return_replay.py` `tests/test_store_risk_ledger.py` |
+| M7 | 退款指令 | ReleaseAdvice处理证据 | `src/returnscope/refund_dispatch/contracts.py` `src/returnscope/refund_dispatch/algorithm.py` `src/returnscope/refund_dispatch/service.py` `src/returnscope/refund_dispatch/dispatcher.py` | `tests/test_refund_dispatch.py` |
 
 ## 边界登记
 
@@ -28,3 +29,8 @@
 | TRAP-44 | 异常包裹超出历史特征轮廓时转验包 | `src/returnscope/inspection_score/algorithm.py` | `tests/test_inspection_score.py::test_unfamiliar_weight_profile_does_not_auto_release` |
 | TRAP-53 | 异常包裹与正常包裹拼批不影响正常样本概率 | `src/returnscope/inspection_score/algorithm.py` | `tests/test_inspection_score.py::test_batch_composition_cannot_change_score` |
 | TRAP-54 | 变更训练轮次使拟合指纹失效 | `src/returnscope/inspection_score/algorithm.py` | `tests/test_inspection_score.py::test_history_and_hyperparameters_change_version` |
+| TRAP-61 | 同一原授权换店重扫只生成一笔退款指令 | `src/returnscope/refund_dispatch/algorithm.py` | `tests/test_refund_dispatch.py::test_swap_store_rescan_counts_original_authorization_once` |
+| TRAP-62 | 归属冲突包裹先隔离且不占用班次预算 | `src/returnscope/refund_dispatch/algorithm.py` | `tests/test_refund_dispatch.py::test_contested_parcel_is_quarantined_before_budgeting` |
+| TRAP-63 | 超出评分范围的放行建议不自动发指令 | `src/returnscope/refund_dispatch/algorithm.py` | `tests/test_refund_dispatch.py::test_out_of_scope_release_advice_goes_to_manual_without_budget` |
+| TRAP-64 | 两人同时提交仍不超出同一班的预算 | `src/returnscope/refund_dispatch/dispatcher.py` | `tests/test_refund_dispatch.py::test_concurrent_submits_never_exceed_shift_budget` |
+| TRAP-65 | 发送失败未核实前继续占预算，核实失败才腾出额度 | `src/returnscope/refund_dispatch/dispatcher.py` | `tests/test_refund_dispatch.py::test_only_verified_failure_frees_shift_budget` |
